@@ -365,6 +365,10 @@ const EXPECTED: &[(&str, &str)] = &[
          policy, which used to hang PID 1 until the whole-shutdown deadline",
     ),
     (
+        "oxinit-leaf: moved, below it may use cpuset cpu io memory pids",
+        "every controller a unit can hand on reaches its cgroup",
+    ),
+    (
         "oxinit-leaf: asked to stop",
         "a service in a cgroup below its unit's gets SIGTERM, not only \
          `cgroup.kill` at `stop-sec`",

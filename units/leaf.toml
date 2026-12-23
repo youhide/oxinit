@@ -4,10 +4,10 @@
 # That leaves the unit's own `cgroup.procs` empty, and a stop that signalled
 # only what it lists sent SIGTERM to nothing: the service was killed at
 # `stop-sec` without ever having been asked. What is asserted on is the line
-# it prints when it is.
+# it prints when it is, and on the controllers it could hand on.
 [unit]
 description = "Runs in a leaf of its cgroup"
 
 [service]
-exec     = '''/bin/sh -c "d=/sys/fs/cgroup/oxinit.slice/leaf.service/inside; /bin/mkdir $d && echo 0 > $d/cgroup.procs && echo oxinit-leaf: moved; trap 'echo oxinit-leaf: asked to stop; exit 0' TERM; while /bin/true; do /bin/sleep 1; done"'''
+exec     = '''/bin/sh -c "d=/sys/fs/cgroup/oxinit.slice/leaf.service/inside; /bin/mkdir $d && echo 0 > $d/cgroup.procs && echo oxinit-leaf: moved, below it may use $(/bin/cat $d/../cgroup.controllers); trap 'echo oxinit-leaf: asked to stop; exit 0' TERM; while /bin/true; do /bin/sleep 1; done"'''
 stop-sec = "5s"
