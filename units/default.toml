@@ -25,6 +25,7 @@ wants       = [
     "signalled",
     "hangs-back",
     "lingers",
+    "leaf",
     "specifiers",
     "muted",
     "reloader",

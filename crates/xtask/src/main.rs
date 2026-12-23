@@ -365,6 +365,11 @@ const EXPECTED: &[(&str, &str)] = &[
          policy, which used to hang PID 1 until the whole-shutdown deadline",
     ),
     (
+        "oxinit-leaf: asked to stop",
+        "a service in a cgroup below its unit's gets SIGTERM, not only \
+         `cgroup.kill` at `stop-sec`",
+    ),
+    (
         "oxinit: shutting down to power off",
         "M5: SIGTERM is handled",
     ),
