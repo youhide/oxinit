@@ -783,6 +783,19 @@ actually reports in `cgroup.controllers` are enabled — a kernel built without
 the memory controller still boots, and the units that asked for `memory-max`
 are the only thing that fails.
 
+`cpu`, `cpuset` and `io` are handed down the same two steps, though no unit
+key uses them. They are for what runs below a unit: a container engine that
+has its unit's cgroup, or a user manager in a session, can only limit a
+cgroup of its own with a controller every cgroup above it enabled, and those
+above are oxinit's. Each is a write of its own, since the kernel takes all of
+a write or none of it, and one it refuses is logged and left out.
+
+Two things follow from `cpu`. CPU time under load is shared between cgroups
+first — the services, then the processes in each — rather than between all
+the processes of the machine alike. And a kernel with `RT_GROUP_SCHED` in
+force lets no process outside the root cgroup have real-time priority once
+the controller is on; that option is off by default, and off in Arch's kernel.
+
 The root write is legal because the root cgroup is the one cgroup exempt from
 the "no internal processes" rule, and PID 1 lives there. The slice write is
 legal because the slice holds only child cgroups and never a process.
@@ -1090,10 +1103,10 @@ the user's own shell.
 
 *cgroups only if delegated.* A user manager can only create cgroups under one
 it may write to, which means something above it chowned one to the user.
-Nothing does on a machine without systemd-logind, so the usual case is none,
-and that is PID 1's own degraded mode: every service runs, and what needs a
-cgroup — `[resources]`, `forking` readiness, `cgroup.kill` — fails on the
-unit that asked for it, saying why. Being a subreaper keeps the rest of the
+systemd-logind does, and so does hideOS's hidelogin; under a login manager
+that does not there are none, and that is PID 1's own degraded mode: every
+service runs, and what needs a cgroup — `[resources]`, `forking` readiness,
+`cgroup.kill` — fails on the unit that asked for it, saying why. Being a subreaper keeps the rest of the
 supervision honest without one: a daemon that double-forks is still this
 manager's child to reap.
 

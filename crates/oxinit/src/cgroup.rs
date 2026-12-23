@@ -48,6 +48,14 @@ impl Cgroups {
             println!("oxinit: pid {init} is in {}", placement.trim());
         }
 
+        // Not one a unit can ask for, so nothing later would report it.
+        if !hierarchy.refused().is_empty() {
+            println!(
+                "oxinit: the kernel would not delegate: {}",
+                hierarchy.refused().join(" ")
+            );
+        }
+
         Ok(Self {
             hierarchy: Some(hierarchy),
             handles: Vec::new(),

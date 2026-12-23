@@ -58,6 +58,15 @@ pub const INIT_SCOPE: &str = "init.scope";
 /// once at the root, once on the slice.
 const CONTROLLERS: &[&str] = &["memory", "pids"];
 
+/// Controllers oxinit has no key for and hands down all the same, for what
+/// runs below a unit: a container engine, or a user manager in a session,
+/// can only set a CPU, CPU-set or I/O limit on a cgroup of its own if every
+/// cgroup above it enabled the controller.
+///
+/// Nothing oxinit does needs them, so one the kernel refuses is left out
+/// and named in [`Hierarchy::refused`], and the ones above are not lost.
+const FOR_BELOW: &[&str] = &["cpu", "cpuset", "io"];
+
 #[derive(Debug, Error)]
 pub enum CgroupError {
     #[error("{path} is not a cgroup v2 hierarchy: {source}")]
@@ -94,6 +103,7 @@ pub type Result<T> = std::result::Result<T, CgroupError>;
 /// The cgroup v2 mount and the slice oxinit owns inside it.
 pub struct Hierarchy {
     slice: PathBuf,
+    refused: Vec<&'static str>,
 }
 
 impl Hierarchy {
@@ -115,11 +125,15 @@ impl Hierarchy {
         })?;
 
         let available: Vec<&str> = controllers.split_whitespace().collect();
-        let wanted: Vec<&str> = CONTROLLERS
-            .iter()
-            .copied()
-            .filter(|c| available.contains(c))
-            .collect();
+        let present = |controllers: &[&'static str]| -> Vec<&'static str> {
+            controllers
+                .iter()
+                .copied()
+                .filter(|c| available.contains(c))
+                .collect()
+        };
+        let wanted = present(CONTROLLERS);
+        let for_below = present(FOR_BELOW);
 
         // Out of the way first: a cgroup holding processes cannot delegate
         // controllers to its children.
@@ -132,6 +146,7 @@ impl Hierarchy {
         let _ = park_init(root, init_pid);
 
         enable(root, &wanted)?;
+        let (for_below, mut refused) = enable_each(root, &for_below);
 
         let slice = root.join(SLICE);
         create_dir(&slice)?;
@@ -139,8 +154,15 @@ impl Hierarchy {
         // The slice holds only child cgroups, never a process, which is what
         // makes this second delegation legal.
         enable(&slice, &wanted)?;
+        refused.extend(enable_each(&slice, &for_below).1);
 
-        Ok(Self { slice })
+        Ok(Self { slice, refused })
+    }
+
+    /// Controllers the kernel has and would not hand down. The services run
+    /// without them.
+    pub fn refused(&self) -> &[&'static str] {
+        &self.refused
     }
 
     pub fn slice(&self) -> &Path {
@@ -338,6 +360,17 @@ fn enable(cgroup: &Path, controllers: &[&str]) -> Result<()> {
     write(&cgroup.join("cgroup.subtree_control"), &line)
 }
 
+/// Enable each of `controllers` by a write of its own — the kernel takes all
+/// of a write or none of it — and say which were enabled and which refused.
+fn enable_each(
+    cgroup: &Path,
+    controllers: &[&'static str],
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    controllers
+        .iter()
+        .partition(|controller| enable(cgroup, &[controller]).is_ok())
+}
+
 fn create_dir(path: &Path) -> Result<()> {
     match fs::create_dir(path) {
         Ok(()) => Ok(()),
@@ -400,7 +433,7 @@ mod tests {
 
     impl Fake {
         fn new(name: &str) -> Self {
-            let fake = Self::bare(name, "cpuset cpu io memory hugetlb pids rdma\n");
+            let fake = Self::bare(name, "memory hugetlb pids rdma\n");
 
             // As if the mkdirs had already happened.
             for name in [SLICE, INIT_SCOPE] {
@@ -525,7 +558,7 @@ mod tests {
     #[test]
     fn enables_only_controllers_the_kernel_has() {
         let fake = Fake::new("partial");
-        fs::write(fake.root.join("cgroup.controllers"), "cpuset cpu io pids\n").unwrap();
+        fs::write(fake.root.join("cgroup.controllers"), "hugetlb pids\n").unwrap();
 
         let hierarchy = Hierarchy::new(&fake.root, 1).unwrap();
 
@@ -534,6 +567,31 @@ mod tests {
             "+pids",
             "a kernel built without the memory controller must still boot"
         );
+    }
+
+    #[test]
+    fn hands_down_what_only_those_below_a_unit_use() {
+        let fake = Fake::new("below");
+        fs::write(fake.root.join("cgroup.controllers"), "cpu memory pids\n").unwrap();
+
+        let hierarchy = Hierarchy::new(&fake.root, 1).unwrap();
+
+        // One write each, and a plain file keeps the last.
+        for cgroup in [&fake.root, hierarchy.slice()] {
+            assert_eq!(read_back(&cgroup.join("cgroup.subtree_control")), "+cpu");
+        }
+        assert!(hierarchy.refused().is_empty());
+    }
+
+    #[test]
+    fn a_controller_oxinit_does_not_need_may_be_refused() {
+        // The slice has no interface file to write, so it takes nothing.
+        let fake = Fake::bare("refused", "cpu io\n");
+        fs::create_dir(fake.root.join(SLICE)).unwrap();
+
+        let hierarchy = Hierarchy::new(&fake.root, 1).unwrap();
+
+        assert_eq!(hierarchy.refused(), ["cpu", "io"]);
     }
 
     #[test]
