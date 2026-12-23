@@ -1,0 +1,9 @@
+# Asks for a start of a service that is up. That used to spawn a second one
+# and lose track of the first.
+[unit]
+description = "Starts ticker twice"
+after       = ["ticker"]
+
+[service]
+type = "oneshot"
+exec = "/bin/oxctl start ticker"

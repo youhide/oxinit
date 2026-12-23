@@ -53,6 +53,8 @@ pub struct Supervisor {
     /// the policy has nothing to say about it. Something else has to remember
     /// that a start was asked for, and this is it.
     pending_restart: BTreeSet<String>,
+    /// Units to start once what an earlier run left in their cgroups is dead.
+    clearing: BTreeSet<String>,
     /// When each armed timer unit next fires, on whichever clock its schedule
     /// chose. Reported by `oxctl`, and kept here rather than asked of the
     /// deadline heaps, which are `BinaryHeap`s and answer "the soonest" rather
@@ -127,6 +129,7 @@ impl Supervisor {
                 sockets: Sockets::new(),
                 pending: Vec::new(),
                 pending_restart: BTreeSet::new(),
+                clearing: BTreeSet::new(),
                 next_elapse: BTreeMap::new(),
                 shutdown: None,
                 hostname: hostname.to_owned(),
@@ -159,6 +162,7 @@ impl Supervisor {
             sockets: Sockets::new(),
             pending: Vec::new(),
             pending_restart: BTreeSet::new(),
+            clearing: BTreeSet::new(),
             next_elapse: BTreeMap::new(),
             shutdown: None,
             hostname: hostname.to_owned(),
@@ -475,6 +479,13 @@ impl Supervisor {
             return;
         }
 
+        if !self.cgroup_is_clear(name) {
+            return;
+        }
+
+        let Some(instance) = self.instances.get(name) else {
+            return;
+        };
         let ty = instance.unit.service().map(|service| service.ty);
         let resources = instance
             .unit
@@ -579,6 +590,44 @@ impl Supervisor {
                 report!("oxinit: {name}: {e}");
             }
         }
+    }
+
+    /// Make a unit's cgroup one the kernel takes a process into again, if an
+    /// earlier run divided it and was killed before it could undo that.
+    ///
+    /// `false` when something of that run is still alive in it. That is killed
+    /// here, and `on_cgroup` starts the unit when the cgroup has emptied:
+    /// dying takes a moment, and PID 1 does not wait for it.
+    ///
+    /// A cgroup that was not divided is left as it is, with whatever is in it.
+    fn cgroup_is_clear(&mut self, name: &str) -> bool {
+        self.clearing.remove(name);
+
+        // Of a unit that is up, all of this is in use.
+        let down = self
+            .instances
+            .get(name)
+            .is_some_and(|i| is_idle(i.state) || i.state == State::Restarting);
+        let Some(cgroup) = self.cgroups.get(name).filter(|c| down && c.divided()) else {
+            return true;
+        };
+
+        if cgroup.populated().unwrap_or(false) {
+            match cgroup.kill() {
+                Ok(()) => {
+                    println!("oxinit: {name}: killing what its last run left in its cgroup");
+                    self.clearing.insert(name.to_owned());
+                    return false;
+                }
+                // The start goes on, and says itself what the kernel refuses.
+                Err(e) => report!("oxinit: {name}: {e}"),
+            }
+        }
+
+        if let Err(e) = cgroup.undivide() {
+            report!("oxinit: {name}: {e}");
+        }
+        true
     }
 
     /// Schedule a timer unit's next firing.
@@ -829,6 +878,12 @@ impl Supervisor {
             return;
         }
 
+        // What an earlier run left is gone, and a start waits for that.
+        if self.clearing.contains(&name) {
+            self.start(&name);
+            return;
+        }
+
         let Some((state, tracked)) = self
             .instances
             .get(&name)
@@ -937,6 +992,8 @@ impl Supervisor {
         // stopping it, and leaving it there would have a stop be followed by a
         // start as soon as its ordering came good.
         self.pending.retain(|queued| queued != name);
+        // The same for one that waits for its cgroup to empty.
+        self.clearing.remove(name);
 
         let Some(instance) = self.instances.get_mut(name) else {
             return;
@@ -1213,6 +1270,22 @@ impl Supervisor {
                 }
                 if self.shutting_down() {
                     return refused("the machine is shutting down");
+                }
+                // One process per service: a second start of one that is up
+                // would lose track of the first.
+                let service = self
+                    .instances
+                    .get(&unit)
+                    .filter(|instance| instance.unit.service().is_some());
+                match service.map(|instance| instance.state) {
+                    Some(State::Active | State::Activating) => {
+                        return accepted(format!("{unit} is running already"));
+                    }
+                    Some(State::Deactivating) => {
+                        self.restart_when_stopped(&unit);
+                        return accepted(format!("starting {unit} once it has stopped"));
+                    }
+                    _ => {}
                 }
                 self.start(&unit);
                 accepted(format!("started {unit}"))

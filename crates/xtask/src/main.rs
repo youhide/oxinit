@@ -374,6 +374,18 @@ const EXPECTED: &[(&str, &str)] = &[
          `cgroup.kill` at `stop-sec`",
     ),
     (
+        "oxinit: divided: killing what its last run left in its cgroup",
+        "a killed service's cgroups below its own are cleared for a restart",
+    ),
+    (
+        "oxinit-divided: back, found left: []",
+        "and it comes back, to a cgroup as it was the first time",
+    ),
+    (
+        "ticker is running already",
+        "a start of a service that is up does not spawn a second one",
+    ),
+    (
         "oxinit: shutting down to power off",
         "M5: SIGTERM is handled",
     ),

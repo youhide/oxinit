@@ -1,0 +1,15 @@
+# Divides its cgroup, as a container engine does, and is then killed: it
+# leaves a process in a cgroup below, and controllers handed on in its own.
+# The kernel takes no process into such a cgroup, and that is where the next
+# start goes, so every restart failed with EBUSY.
+#
+# What is asserted on is the second run's line, which also says that nothing
+# of the first was left.
+[unit]
+description = "Killed with its cgroup divided"
+
+[service]
+exec        = '''/bin/sh -c "d=/sys/fs/cgroup/oxinit.slice/divided.service; left=$(/bin/ls -d $d/*/ 2>/dev/null); /bin/mkdir -p $d/box/one $d/daemon; echo 0 > $d/daemon/cgroup.procs; echo +pids > $d/cgroup.subtree_control; echo +pids > $d/box/cgroup.subtree_control; /bin/sleep 1000 & echo $! > $d/box/one/cgroup.procs; [ -e /run/divided ] && echo oxinit-divided: back, found left: [$left] && exec /bin/sleep 1000; : > /run/divided; kill -9 $$"'''
+restart     = "on-failure"
+restart-sec = "300ms"
+stop-sec    = "2s"
