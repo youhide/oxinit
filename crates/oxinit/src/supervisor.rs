@@ -979,15 +979,25 @@ impl Supervisor {
 
         let signalled = match self.cgroups.get(name) {
             Some(cgroup) => {
-                let mut signalled = terminate_cgroup(cgroup);
-                // A daemon can move itself out of the cgroup it was started
-                // in — elogind does, into the hierarchy it manages. The
-                // cgroup is then empty and the process oxinit forked is
-                // elsewhere, still running; signalling the cgroup alone
-                // reached nothing and the stop waited for an exit that was
-                // never asked for, holding the shutdown open.
-                if let Some(pid) = child.filter(|pid| left_its_cgroup(cgroup, *pid)) {
-                    report!("oxinit: {name}: pid {pid} is no longer in its cgroup");
+                // One at a time races a process that forks while the list is
+                // being walked, which is why the escalation after `stop-sec`
+                // is `cgroup.kill` and not more of this.
+                let pids = cgroup.pids().unwrap_or_default();
+                let mut signalled = pids.iter().filter(|pid| terminate(**pid)).count();
+                // The process oxinit forked need not be in the cgroup it was
+                // started in, and `cgroup.procs` lists only that one: elogind
+                // moves out, into the hierarchy it manages, and a container
+                // engine moves into a leaf below, because a cgroup holding
+                // processes cannot delegate controllers. Signalling the
+                // cgroup alone reaches nothing then, and the stop would wait
+                // out `stop-sec` for an exit that was never asked for.
+                //
+                // What else is below is left to that process: it made those
+                // cgroups, and it ends what is in them in its own order.
+                if let Some(pid) = child.filter(|pid| !pids.contains(pid)) {
+                    if left_its_cgroup(cgroup, pid) {
+                        report!("oxinit: {name}: pid {pid} is no longer in its cgroup");
+                    }
                     signalled += usize::from(terminate(pid));
                 }
                 signalled
@@ -1501,20 +1511,6 @@ fn apply_resources(resources: &Resources, cgroup: Option<&Cgroup>) -> Result<(),
     };
 
     cgroup.apply(resources).map_err(|e| e.to_string())
-}
-
-/// `SIGTERM` to every process in a cgroup. Returns how many were signalled.
-///
-/// Reading `cgroup.procs` and signalling one at a time races a process that
-/// forks while the list is being walked — which is exactly why the escalation
-/// after `stop-sec` is `cgroup.kill` and not more of this.
-fn terminate_cgroup(cgroup: &Cgroup) -> usize {
-    cgroup
-        .pids()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|pid| terminate(*pid))
-        .count()
 }
 
 /// Whether `pid` is outside `cgroup` and everything below it, from the

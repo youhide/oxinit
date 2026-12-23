@@ -345,6 +345,10 @@ The unit is `Deactivating` for this window. It leaves it when the cgroup
 empties — not when the main process exits, because a service that forked
 children is not stopped until they are gone too.
 
+`SIGTERM` goes to every process in the unit's cgroup, and to the one oxinit
+started wherever it is. Processes in cgroups the service made below its own
+are left for it to stop: they get `cgroup.kill` with the rest.
+
 A unit that had to be killed this way ends in `Failed` rather than `Inactive`,
 even when the stop was requested. It did not stop when it was asked to, and
 that is worth reporting.
