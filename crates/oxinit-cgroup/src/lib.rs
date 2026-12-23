@@ -83,6 +83,13 @@ pub enum CgroupError {
         source: io::Error,
     },
 
+    #[error("remove cgroup {path}: {source}")]
+    Remove {
+        path: String,
+        #[source]
+        source: io::Error,
+    },
+
     #[error("write {path}: {source}")]
     Write {
         path: String,
@@ -266,6 +273,62 @@ impl Cgroup {
             .collect())
     }
 
+    /// Whether a service made cgroups below this one, or handed controllers
+    /// on to them, and did not undo it.
+    ///
+    /// The kernel takes no process into a cgroup that hands controllers on,
+    /// and that is where the next start goes. A service that ends in order
+    /// can take it back; one that was killed cannot.
+    pub fn divided(&self) -> bool {
+        !self.handed_on().is_empty() || !children(&self.path).is_empty()
+    }
+
+    /// Undo that: remove every cgroup below, the deepest first, and hand
+    /// nothing on. Only possible once no process is left in any of them.
+    ///
+    /// One that cannot be removed does not stop the others from going. The
+    /// first error is returned.
+    pub fn undivide(&self) -> Result<()> {
+        // A list and not a recursion: how deep it goes is the service's
+        // choice, and the stack is PID 1's.
+        let mut below = children(&self.path);
+        let mut next = 0;
+        while let Some(cgroup) = below.get(next) {
+            let deeper = children(cgroup);
+            below.extend(deeper);
+            next += 1;
+        }
+
+        let mut outcome = Ok(());
+        // Every cgroup comes after the one it is in, so backwards is upwards.
+        for cgroup in below.iter().rev() {
+            if let Err(source) = fs::remove_dir(cgroup) {
+                outcome = outcome.and(Err(CgroupError::Remove {
+                    path: display(cgroup),
+                    source,
+                }));
+            }
+        }
+
+        let handed_on = self.handed_on();
+        if !handed_on.is_empty() {
+            let line = handed_on
+                .split_whitespace()
+                .map(|controller| format!("-{controller}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            outcome = outcome.and(write(&self.path.join("cgroup.subtree_control"), &line));
+        }
+        outcome
+    }
+
+    /// The controllers this cgroup hands on, as the kernel lists them.
+    fn handed_on(&self) -> String {
+        read(&self.path.join("cgroup.subtree_control"))
+            .map(|text| text.trim().to_owned())
+            .unwrap_or_default()
+    }
+
     /// Kill every process in the cgroup, atomically.
     ///
     /// Needs Linux 5.14. The alternative — reading `cgroup.procs` and
@@ -369,6 +432,18 @@ fn enable_each(
     controllers
         .iter()
         .partition(|controller| enable(cgroup, &[controller]).is_ok())
+}
+
+/// The cgroups directly below `cgroup`. None if it cannot be read, as when it
+/// has gone.
+fn children(cgroup: &Path) -> Vec<PathBuf> {
+    fs::read_dir(cgroup)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect()
 }
 
 fn create_dir(path: &Path) -> Result<()> {
@@ -631,6 +706,57 @@ mod tests {
 
         assert_eq!(read_back(&cgroup.path().join("memory.max")), "268435456");
         assert_eq!(read_back(&cgroup.path().join("pids.max")), "512");
+    }
+
+    #[test]
+    fn a_service_that_used_only_its_own_cgroup_did_not_divide_it() {
+        let fake = Fake::new("undivided");
+        let cgroup = Hierarchy::new(&fake.root, 1).unwrap().cgroup("x.service");
+        cgroup.create().unwrap();
+        fake.interface(cgroup.path(), true);
+
+        assert!(!cgroup.divided());
+    }
+
+    #[test]
+    fn cgroups_below_go_from_the_deepest_up() {
+        let fake = Fake::new("undivide");
+        let cgroup = Hierarchy::new(&fake.root, 1).unwrap().cgroup("x.service");
+        cgroup.create().unwrap();
+        fake.interface(cgroup.path(), false);
+        fs::create_dir_all(cgroup.path().join("box/containers/one")).unwrap();
+        fs::create_dir_all(cgroup.path().join("box/containers/two")).unwrap();
+        fs::create_dir(cgroup.path().join("daemon")).unwrap();
+        fs::write(
+            cgroup.path().join("cgroup.subtree_control"),
+            "cpu memory pids\n",
+        )
+        .unwrap();
+        assert!(cgroup.divided());
+
+        cgroup.undivide().unwrap();
+
+        assert!(children(cgroup.path()).is_empty());
+        assert_eq!(
+            read_back(&cgroup.path().join("cgroup.subtree_control")),
+            "-cpu -memory -pids"
+        );
+    }
+
+    #[test]
+    fn one_that_will_not_go_does_not_keep_the_others() {
+        let fake = Fake::new("stays");
+        let cgroup = Hierarchy::new(&fake.root, 1).unwrap().cgroup("x.service");
+        cgroup.create().unwrap();
+        fake.interface(cgroup.path(), false);
+        // A file in it is what keeps a plain directory from going.
+        for name in ["a", "b", "c"] {
+            fs::create_dir(cgroup.path().join(name)).unwrap();
+        }
+        fs::write(cgroup.path().join("b/held"), "").unwrap();
+
+        assert!(matches!(cgroup.undivide(), Err(CgroupError::Remove { .. })));
+        assert_eq!(children(cgroup.path()), [cgroup.path().join("b")]);
     }
 
     #[test]

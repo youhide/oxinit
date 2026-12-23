@@ -896,6 +896,28 @@ A unit is `Deactivating` until its cgroup empties — not until its main process
 exits, because a service that forked children is not stopped while they are
 still running.
 
+**Starting again.** A service may divide its cgroup: a container engine moves
+itself into one below, makes others beside it, and hands controllers on to
+them in `cgroup.subtree_control`. The kernel takes no process into a cgroup
+that hands controllers on, and that is where the next start goes. A service
+that ends in order can undo this; one that was killed cannot, and every
+restart then failed with `EBUSY`.
+
+So a start looks first. If the cgroup is divided, what is still alive in it is
+killed with `cgroup.kill`, the cgroups below are removed from the deepest up,
+and the controllers are taken back. Dying takes a moment, and PID 1 does not
+wait for it: the start goes on when `populated` flips to `0`, and until then
+the unit keeps the state it had. A stop in between cancels the start.
+
+This ends what a killed engine left running, its containers included. A cgroup
+that was not divided is left as it is, with any process an earlier run left in
+it. A user manager can only remove a cgroup its user may: one made by another
+user ID, as in a container with IDs of its own, is reported and stays.
+
+The control socket's start of a service that is up is answered and starts
+nothing. There is one process to watch per service, and a second would take
+the place of the first.
+
 ## Logs
 
 A service's output goes to a pipe, and the pipe goes to `oxlogd`, which writes

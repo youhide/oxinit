@@ -26,6 +26,8 @@ wants       = [
     "hangs-back",
     "lingers",
     "leaf",
+    "divided",
+    "again",
     "specifiers",
     "muted",
     "reloader",
