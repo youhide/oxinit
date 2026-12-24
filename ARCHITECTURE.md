@@ -1070,6 +1070,13 @@ development, which matters more than bytes on the wire for a socket that carries
 a few messages per minute. `postcard` is the likely replacement once the message
 set stops changing; the crate boundary is placed so this is a one-file change.
 
+**`oxctl version` asks the process,** where `oxctl --version` names the file.
+An update replaces files, and PID 1 or a user's manager goes on as what it was
+until the next boot or login. A program that ships a unit with a new key needs
+to know which of the two will read it, because an unknown key is a load error.
+An oxinit from before this request answers it with an error, and is thereby
+known to be older than 0.2.3.
+
 Authorization is the socket's mode. `0600`, owned by root, in a root-owned
 directory. There is no in-protocol authentication and no per-command
 permissions. Access to the socket is full control of the machine.

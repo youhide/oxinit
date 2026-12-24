@@ -28,7 +28,8 @@ commands:
   restart <unit>    stop, then start once it is down
   logs <unit>       what the unit has written, from /var/log/oxinit
   reload            re-read the unit directories
-  --version         which build this is
+  version           which oxinit answers: after an update, still the older one
+  --version         which build of oxctl this is
 
 --user talks to your own user manager (oxinit --user) instead of PID 1, and
 `logs` reads from ~/.local/state/oxinit/log.
@@ -75,6 +76,7 @@ fn run(args: &[String], paths: &Paths) -> Result<(), String> {
         ("status", None) => Request::List,
         ("status", Some(unit)) => Request::Status { unit },
         ("reload", _) => Request::Reload,
+        ("version", _) => Request::Version,
 
         // Not a request at all. `oxlogd` writes files and this reads them,
         // because putting a service's whole output through the one socket
@@ -110,6 +112,10 @@ fn run(args: &[String], paths: &Paths) -> Result<(), String> {
         }
         Response::Accepted { message } => {
             println!("{message}");
+            Ok(())
+        }
+        Response::Version(version) => {
+            println!("oxinit {version}");
             Ok(())
         }
         Response::Error { message } => Err(message),

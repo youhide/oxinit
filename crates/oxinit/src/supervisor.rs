@@ -1328,6 +1328,7 @@ impl Supervisor {
             }
 
             Request::Reload => self.reload(),
+            Request::Version => Response::Version(env!("CARGO_PKG_VERSION").to_owned()),
         }
     }
 

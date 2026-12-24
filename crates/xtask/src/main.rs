@@ -344,6 +344,10 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     ("reloaded", "M5: oxctl reload, which no boot had ever run"),
     (
+        concat!("oxinit-version: oxinit ", env!("CARGO_PKG_VERSION")),
+        "oxctl version, answered by the oxinit that runs",
+    ),
+    (
         "oxinit: the user manager for nobody, units from",
         "M18: a user manager started, for the user it runs as",
     ),

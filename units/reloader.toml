@@ -1,8 +1,9 @@
-# `oxctl reload`, which M5 listed and no boot has ever run.
+# `oxctl reload`, which M5 listed and no boot has ever run. And `version`,
+# which asks the oxinit that runs and not the file.
 [unit]
 description = "Re-reads the unit directories"
 after       = ["banner"]
 
 [service]
 type = "oneshot"
-exec = "/bin/oxctl reload"
+exec = '/bin/sh -c "/bin/oxctl reload && echo oxinit-version: $(/bin/oxctl version)"'
