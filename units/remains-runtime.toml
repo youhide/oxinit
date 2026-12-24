@@ -1,0 +1,9 @@
+# What a login session gives a user, for a second manager of `nobody`'s with
+# directories of its own: the runtime directory, a `default` that wants one
+# unit, and what the first one runs without — its cgroup, to divide as it likes.
+[unit]
+description = "A session with a cgroup, for nobody"
+
+[service]
+type = "oneshot"
+exec = '''/bin/sh -c "r=/run/user/remains; u=$r/.config/oxinit/user-units; c=/sys/fs/cgroup/oxinit.slice/remains-manager.service; /bin/mkdir -p $u && printf '[target]\\n[unit]\\nwants = [\\042remains\\042]\\n' > $u/default.toml && /bin/chown -R 65534:65534 $r && /bin/chmod 0700 $r && /bin/chown 65534:65534 $c $c/cgroup.procs $c/cgroup.subtree_control"'''

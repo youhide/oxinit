@@ -1,0 +1,10 @@
+# Makes, in the cgroup of a user's service, one that the user's manager cannot
+# remove. A container's own init does it with the IDs of its container; root
+# is as much somebody else.
+[unit]
+description = "Leaves a cgroup of root's in a user's service"
+after       = ["remains-manager"]
+
+[service]
+type = "oneshot"
+exec = '''/bin/sh -c "r=/run/user/remains; n=0; until [ -e $r/ready ] || [ $n = 100 ]; do n=$((n+1)); /bin/sleep 0.2; done; [ -e $r/ready ] && /bin/mkdir -p /sys/fs/cgroup/oxinit.slice/remains-manager.service/oxinit.slice/remains.service/box/theirs/below"'''

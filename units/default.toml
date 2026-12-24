@@ -27,6 +27,8 @@ wants       = [
     "lingers",
     "leaf",
     "divided",
+    "remains-manager",
+    "remains-of-root",
     "again",
     "specifiers",
     "muted",

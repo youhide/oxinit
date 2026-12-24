@@ -195,6 +195,13 @@ impl Cgroup {
         &self.path
     }
 
+    /// The cgroup called `name` directly below this one.
+    pub fn below(&self, name: &str) -> Cgroup {
+        Cgroup {
+            path: self.path.join(name),
+        }
+    }
+
     /// `cgroup.procs`. The child writes itself into this between fork and
     /// exec; see `oxinit::sys::raw`.
     pub fn procs(&self) -> PathBuf {
@@ -757,6 +764,12 @@ mod tests {
 
         assert!(matches!(cgroup.undivide(), Err(CgroupError::Remove { .. })));
         assert_eq!(children(cgroup.path()), [cgroup.path().join("b")]);
+
+        // And one more can be made beside it, for a unit's `subgroup`.
+        let beside = cgroup.below("daemon");
+        beside.create().unwrap();
+        assert_eq!(beside.path(), cgroup.path().join("daemon"));
+        assert!(beside.path().is_dir());
     }
 
     #[test]
