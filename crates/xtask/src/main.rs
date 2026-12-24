@@ -382,6 +382,15 @@ const EXPECTED: &[(&str, &str)] = &[
         "and it comes back, to a cgroup as it was the first time",
     ),
     (
+        "oxinit-remains: started in remains.service/daemon",
+        "`subgroup` is where a service starts",
+    ),
+    (
+        "oxinit-remains: back in remains.service/daemon, beside box/theirs/below, handing on memory",
+        "and where it starts again beside a cgroup its manager cannot remove",
+    ),
+    ("oxinit-remains: asked to stop", "and where a stop finds it"),
+    (
         "ticker is running already",
         "a start of a service that is up does not spawn a second one",
     ),

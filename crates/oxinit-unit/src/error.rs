@@ -53,6 +53,11 @@ pub enum UnitError {
     #[error("unit `{unit}`: watchdog-sec needs type = \"notify\"; nothing else can ping")]
     WatchdogWithoutNotify { unit: String },
 
+    #[error(
+        "unit `{unit}`: subgroup = \"{subgroup}\" is not one name of letters, digits, `_` and `-`"
+    )]
+    Subgroup { unit: String, subgroup: String },
+
     #[error("unit `{unit}`: [resources] applies to services only")]
     ResourcesOnNonService { unit: String },
 

@@ -132,6 +132,12 @@ pub struct Service {
     pub tty: bool,
     /// Where the service's standard output and error go.
     pub output: Output,
+    /// Start the process in a cgroup of this name below the unit's own.
+    ///
+    /// For a service that hands controllers on to cgroups it makes itself:
+    /// the kernel takes no process into a cgroup that does, so the unit's own
+    /// has to stay empty.
+    pub subgroup: Option<String>,
     pub resources: Resources,
 }
 
@@ -263,6 +269,7 @@ struct RawService {
     user: Option<String>,
     tty: Option<bool>,
     output: Option<Output>,
+    subgroup: Option<String>,
 }
 
 /// Targets take no keys. The section's presence is the whole of it.
@@ -412,6 +419,15 @@ pub fn parse_in(name: &str, text: &str, hostname: &str, scope: &Scope) -> Result
                 });
             }
 
+            if let Some(subgroup) = &service.subgroup {
+                if !is_subgroup(subgroup) {
+                    return Err(UnitError::Subgroup {
+                        unit: name.to_owned(),
+                        subgroup: subgroup.clone(),
+                    });
+                }
+            }
+
             Kind::Service(Service {
                 ty,
                 exec,
@@ -425,6 +441,7 @@ pub fn parse_in(name: &str, text: &str, hostname: &str, scope: &Scope) -> Result
                 user,
                 tty: service.tty.unwrap_or(false),
                 output: service.output.unwrap_or_default(),
+                subgroup: service.subgroup,
                 resources: match raw.resources {
                     Some(res) => Resources {
                         memory_max: res.memory_max,
@@ -533,6 +550,17 @@ fn parse_listen(address: &str) -> Option<Listen> {
     // `SocketAddr` accepts exactly what is documented: `1.2.3.4:80` and
     // `[::1]:80`, and nothing that needs resolving.
     address.parse().ok().map(Listen::Inet)
+}
+
+/// Whether `name` can be a cgroup directly below a unit's.
+///
+/// Without a dot, unlike a unit's name: `.` and `..` are out with it, and so
+/// is every file the kernel puts in a cgroup, which all have one.
+fn is_subgroup(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
 
 /// Names must be usable as a filename component and as a cgroup path segment.
@@ -689,6 +717,27 @@ tasks-max  = 512
         // Nothing but notify has a channel to ping on.
         let bad = "[service]\nexec = \"/bin/true\"\nwatchdog-sec = \"30s\"\n";
         assert!(parse("x", bad, "h").is_err());
+    }
+
+    #[test]
+    fn a_subgroup_is_one_name_that_no_cgroup_file_has() {
+        let with = |name: &str| {
+            let text = format!("[service]\nexec = \"/bin/true\"\nsubgroup = \"{name}\"\n");
+            parse("x", &text, "h")
+        };
+
+        let unit = with("daemon").unwrap();
+        assert_eq!(unit.service().unwrap().subgroup.as_deref(), Some("daemon"));
+
+        for bad in ["", ".", "..", "a/b", "/a", "../x", "cgroup.procs", "a b"] {
+            assert!(
+                matches!(with(bad), Err(UnitError::Subgroup { .. })),
+                "{bad:?} was accepted"
+            );
+        }
+
+        let unit = parse_ok("x", "[service]\nexec = \"/bin/true\"\n");
+        assert_eq!(unit.service().unwrap().subgroup, None);
     }
 
     #[test]

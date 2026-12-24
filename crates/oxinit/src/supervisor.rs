@@ -600,6 +600,8 @@ impl Supervisor {
     /// dying takes a moment, and PID 1 does not wait for it.
     ///
     /// A cgroup that was not divided is left as it is, with whatever is in it.
+    /// One with a `subgroup` always is, by oxinit itself, so each start of
+    /// such a unit begins with nothing of the last run that can be removed.
     fn cgroup_is_clear(&mut self, name: &str) -> bool {
         self.clearing.remove(name);
 
@@ -1031,6 +1033,11 @@ impl Supervisor {
             .service()
             .map_or(Duration::from_secs(30), |service| service.stop_sec);
 
+        let subgroup = instance
+            .unit
+            .service()
+            .and_then(|service| service.subgroup.clone());
+
         let child = instance.pid();
         instance.entered_deactivating(cause);
 
@@ -1039,7 +1046,12 @@ impl Supervisor {
                 // One at a time races a process that forks while the list is
                 // being walked, which is why the escalation after `stop-sec`
                 // is `cgroup.kill` and not more of this.
-                let pids = cgroup.pids().unwrap_or_default();
+                let mut pids = cgroup.pids().unwrap_or_default();
+                // Where oxinit started it is the unit's own as much as the
+                // cgroup above, which has no process then.
+                if let Some(subgroup) = &subgroup {
+                    pids.extend(cgroup.below(subgroup).pids().unwrap_or_default());
+                }
                 let mut signalled = pids.iter().filter(|pid| terminate(**pid)).count();
                 // The process oxinit forked need not be in the cgroup it was
                 // started in, and `cgroup.procs` lists only that one: elogind
@@ -1665,7 +1677,14 @@ fn spawn(
         Some(oxinit_user::resolve_system(&service.user).map_err(|e| e.to_string())?)
     };
 
-    let cgroup_procs = match cgroup {
+    // Made at every start and not once: clearing up after a killed run
+    // removes it with the rest.
+    let subgroup = cgroup.zip(service.subgroup.as_deref());
+    let subgroup = subgroup.map(|(cgroup, name)| cgroup.below(name));
+    if let Some(subgroup) = &subgroup {
+        subgroup.create().map_err(|e| e.to_string())?;
+    }
+    let cgroup_procs = match subgroup.as_ref().or(cgroup) {
         Some(cgroup) => Some(cgroup::open_procs(cgroup).map_err(|e| e.to_string())?),
         None => None,
     };

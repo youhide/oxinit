@@ -345,8 +345,9 @@ The unit is `Deactivating` for this window. It leaves it when the cgroup
 empties — not when the main process exits, because a service that forked
 children is not stopped until they are gone too.
 
-`SIGTERM` goes to every process in the unit's cgroup, and to the one oxinit
-started wherever it is. Processes in cgroups the service made below its own
+`SIGTERM` goes to every process in the unit's cgroup and in its
+[`subgroup`](#subgroup), and to the one oxinit started wherever it is.
+Processes in cgroups the service made below its own
 are left for it to stop: they get `cgroup.kill` with the rest.
 
 A unit that had to be killed this way ends in `Failed` rather than `Inactive`,
@@ -480,6 +481,29 @@ to the console. `output` is a statement about where a service's output goes,
 and quietly sending it somewhere else is a different statement.
 
 Standard *input* is untouched by this key.
+
+### `subgroup`
+
+- **Type:** string — one name of letters, digits, `_` and `-`
+- **Required:** no
+- **Default:** none — the process starts in the unit's cgroup itself
+
+Start the process in a cgroup of this name below the unit's own. oxinit makes
+it at every start.
+
+For a service that makes cgroups itself and hands controllers on to them, as a
+container engine does. The kernel takes no process into a cgroup that hands
+on `memory`, `io` and most others, so such a service has to move out of the
+unit's cgroup first. With this key it need not, and it can start again beside
+what a killed run left and oxinit could not remove — see "Starting again" in
+ARCHITECTURE.md.
+
+`[resources]` still apply to the unit's own cgroup, and so to everything below
+it. `SIGTERM` at a stop goes to the processes in this cgroup too. Each start
+clears the unit's cgroup first, so nothing of the last run is left alive in it.
+
+Without cgroups the key does nothing. An oxinit that does not know it, 0.2.2
+and older, refuses the unit, as it does any unknown key.
 
 ## `[resources]`
 

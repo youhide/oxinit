@@ -1,0 +1,8 @@
+[unit]
+description = "A user manager with cgroups"
+requires    = ["remains-runtime"]
+after       = ["remains-runtime"]
+
+[service]
+user = "nobody"
+exec = '/bin/sh -c "XDG_RUNTIME_DIR=/run/user/remains HOME=/run/user/remains exec /init --user"'

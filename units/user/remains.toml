@@ -1,0 +1,15 @@
+# Killed with its cgroup divided, like units/divided.toml, but with a cgroup of
+# somebody else's below: units/remains-of-root.toml makes that one. The user's
+# manager cannot remove it, so the unit's cgroup goes on handing controllers
+# to it, and takes no process. `subgroup` is the way past.
+#
+# Wanted by the manager in units/remains-manager.toml only.
+[unit]
+description = "Starts again beside what it cannot remove"
+
+[service]
+subgroup    = "daemon"
+exec        = '''/bin/sh -c "r=/run/user/remains; in=$(/bin/sed s,.*oxinit.slice/,, /proc/self/cgroup); d=/sys/fs/cgroup/oxinit.slice/remains-manager.service/oxinit.slice/remains.service; if [ -e $r/killed ]; then echo oxinit-remains: back in $in, beside $(/bin/ls -d $d/box/theirs/below | /bin/sed s,.*service/,,), handing on $(/bin/cat $d/cgroup.subtree_control); trap 'echo oxinit-remains: asked to stop; exit 0' TERM; while /bin/true; do /bin/sleep 1; done; fi; /bin/mkdir $d/box && echo +memory > $d/cgroup.subtree_control && echo +memory > $d/box/cgroup.subtree_control && echo oxinit-remains: started in $in; : > $r/ready; while ! [ -d $d/box/theirs/below ]; do /bin/sleep 0.2; done; : > $r/killed; kill -9 $$"'''
+restart     = "on-failure"
+restart-sec = "300ms"
+stop-sec    = "5s"

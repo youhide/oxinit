@@ -914,6 +914,16 @@ that was not divided is left as it is, with any process an earlier run left in
 it. A user manager can only remove a cgroup its user may: one made by another
 user ID, as in a container with IDs of its own, is reported and stays.
 
+Then the unit's cgroup goes on handing controllers to what stayed, and a start
+in it fails. `subgroup` in `[service]` is for that: the process starts in a
+cgroup below the unit's, which hands nothing on, and the service can remove
+what is its own in its own way, as an engine does in its user namespace. It is
+a key and not what every service gets, since a service that divides its cgroup
+finds out where it is from `/proc/self/cgroup`, and has to know which of the
+two that names. systemd has the same as `DelegateSubgroup=`. The other way,
+asking PID 1 to remove them for the user's manager, would have PID 1 take
+paths to delete from users.
+
 The control socket's start of a service that is up is answered and starts
 nothing. There is one process to watch per service, and a second would take
 the place of the first.
