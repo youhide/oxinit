@@ -9,5 +9,5 @@
 description = "Runs in a leaf of its cgroup"
 
 [service]
-exec     = '''/bin/sh -c "d=/sys/fs/cgroup/oxinit.slice/leaf.service/inside; /bin/mkdir $d && echo 0 > $d/cgroup.procs && echo oxinit-leaf: moved, below it may use $(/bin/cat $d/../cgroup.controllers); trap 'echo oxinit-leaf: asked to stop; exit 0' TERM; while /bin/true; do /bin/sleep 1; done"'''
+exec     = '''/bin/sh -c "d=/sys/fs/cgroup/oxinit.slice/leaf.service/inside; /bin/mkdir $d && echo 0 > $d/cgroup.procs && echo oxinit-leaf: moved, below it may use $(/bin/cat $d/../cgroup.controllers); echo oxinit-leaf: files open: $(ulimit -Sn), up to $(ulimit -Hn); trap 'echo oxinit-leaf: asked to stop; exit 0' TERM; while /bin/true; do /bin/sleep 1; done"'''
 stop-sec = "5s"

@@ -53,6 +53,7 @@ mod container;
 mod control;
 mod error;
 mod event;
+mod limits;
 mod listen;
 mod logs;
 mod mounts;
@@ -164,6 +165,11 @@ fn boot() -> ! {
     // machine whose image had no console for the kernel to open, these lines
     // are on the console oxinit just opened instead of nowhere.
     report_mounts(&mounted);
+
+    // Before anything is started, which is what inherits it.
+    if let Err(e) = limits::raise_open_files() {
+        report!("oxinit: how many files may be open: {e}; the kernel's limit stays");
+    }
 
     let (hostname, failure) = mounts::set_hostname();
     if let Some(e) = failure {

@@ -167,14 +167,20 @@ This is the milestone 0 path, in order.
    the case the code was written for — an image where the kernel found no
    console, and left the descriptors closed.
 4. **Detect the environment.** Machine or container, said once. See below.
-5. **Block all signals** with `sigprocmask(SIG_SETMASK, <full set>)`.
-6. **Create the signalfd** for the full set.
-7. **Set the hostname** from `/etc/hostname`, defaulting to `localhost`.
-8. **Build the event loop** — create the epoll fd, register the signalfd,
+5. **Raise how many files a process may ask to have open** from the kernel's
+   4096 to 524288, which is what systemd gives. Everything on the machine
+   inherits it from PID 1, sessions included, and at 4096 a container engine's
+   port proxy ended at about 700 connections. The limit a process starts with
+   stays at 1024, for programs that use `select(2)`. A number other than the
+   kernel's was chosen by someone, as a container's runtime does, and stays.
+6. **Block all signals** with `sigprocmask(SIG_SETMASK, <full set>)`.
+7. **Create the signalfd** for the full set.
+8. **Set the hostname** from `/etc/hostname`, defaulting to `localhost`.
+9. **Build the event loop** — create the epoll fd, register the signalfd,
    create the control socket, notify socket, and timerfd.
-9. **Load units** from the unit directories, build the graph, reject cycles.
-10. **Start the default target.**
-11. **Open the hardware watchdog,** if one is configured — last, so that the
+10. **Load units** from the unit directories, build the graph, reject cycles.
+11. **Start the default target.**
+12. **Open the hardware watchdog,** if one is configured — last, so that the
     first write to it is the loop's own first turn. See
     [Hardware watchdog](#hardware-watchdog).
 

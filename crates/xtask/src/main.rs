@@ -373,6 +373,10 @@ const EXPECTED: &[(&str, &str)] = &[
         "every controller a unit can hand on reaches its cgroup",
     ),
     (
+        "oxinit-leaf: files open: 1024, up to 524288",
+        "a service may ask for more open files than the kernel's 4096",
+    ),
+    (
         "oxinit-leaf: asked to stop",
         "a service in a cgroup below its unit's gets SIGTERM, not only \
          `cgroup.kill` at `stop-sec`",
