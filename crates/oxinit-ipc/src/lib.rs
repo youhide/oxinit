@@ -61,6 +61,9 @@ pub enum Request {
     },
     /// Re-read the unit directories. Does not restart anything.
     Reload,
+    /// Which oxinit is answering. An update replaces the files and not the
+    /// process, so it need not be the one `oxctl` came with.
+    Version,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +79,7 @@ pub enum Response {
     Error {
         message: String,
     },
+    Version(String),
 }
 
 /// What oxinit knows about one unit.
@@ -167,6 +171,7 @@ mod tests {
         for request in [
             Request::List,
             Request::Reload,
+            Request::Version,
             Request::Status {
                 unit: "sshd".to_owned(),
             },
@@ -192,6 +197,7 @@ mod tests {
             Response::Accepted {
                 message: "starting sshd".to_owned(),
             },
+            Response::Version("1.2.3".to_owned()),
             Response::Error {
                 message: "no such unit".to_owned(),
             },
