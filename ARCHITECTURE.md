@@ -166,6 +166,12 @@ This is the milestone 0 path, in order.
    when the image has one, and this keeps it. It opens the console itself in
    the case the code was written for — an image where the kernel found no
    console, and left the descriptors closed.
+
+   Whatever stdio is, it may stop working. A virtual terminal is hung up when
+   the session on it ends, and every write after that fails; `println!` panics
+   on a failed write, and a panic in PID 1 is the kernel's. So oxinit prints
+   with `say!` and `report!`, which drop the line, and the lints refuse the
+   standard library's macros.
 4. **Detect the environment.** Machine or container, said once. See below.
 5. **Raise how many files a process may ask to have open** from the kernel's
    4096 to 524288, which is what systemd gives. Everything on the machine

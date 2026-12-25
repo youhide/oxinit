@@ -119,7 +119,7 @@ pub fn finalize(
         exit(action, environment)
     }
 
-    println!("oxinit: syncing");
+    say!("oxinit: syncing");
     rustix::fs::sync();
 
     // Best-effort. On an initramfs the root is a rootfs that cannot be
@@ -133,7 +133,7 @@ pub fn finalize(
         watchdog.release(action);
     }
 
-    println!("oxinit: {action}");
+    say!("oxinit: {action}");
     rustix::system::reboot(action.command())
 }
 
@@ -159,11 +159,11 @@ fn exit(action: Action, environment: &Environment) -> ! {
     // A user manager has no power off or reboot to report, only that it is
     // done; every signal that stops it asks for the same thing.
     let status = if environment.is_user() {
-        println!("oxinit: {environment}: everything stopped; exiting");
+        say!("oxinit: {environment}: everything stopped; exiting");
         0
     } else {
         let status = action.status();
-        println!("oxinit: {action}: exiting with status {status}");
+        say!("oxinit: {action}: exiting with status {status}");
         status
     };
 

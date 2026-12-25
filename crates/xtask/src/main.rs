@@ -547,7 +547,117 @@ fn test_boot(arch: Arch, args: &[String]) -> Result<(), String> {
         )]
     };
 
-    check(&text, EXPECTED, FORBIDDEN, SEQUENCE, failures)
+    check(&text, EXPECTED, FORBIDDEN, SEQUENCE, failures)?;
+
+    println!("\nxtask: === a console that is hung up ===");
+    dead_console(arch, args, &kernel)
+}
+
+/// Boot with oxinit's stdio on a terminal, end the session on that terminal,
+/// and power off.
+///
+/// The kernel hangs a terminal up when its session's leader exits, and every
+/// write to it after that fails. `/dev/console`, which the kernel hands to
+/// init, is exempt, so the boot above cannot see this: it takes an init that
+/// was started on the terminal itself, as one is where the screen stands in
+/// for a serial port that is not there. oxinit panicked in the shutdown.
+fn dead_console(arch: Arch, args: &[String], kernel: &Path) -> Result<(), String> {
+    let shell = find_shell(arch, args)?
+        .ok_or("this boot needs busybox: run `cargo xtask fetch` or pass --shell PATH")?;
+    let binary = build(arch)?;
+    let staging = stage_units(arch, &binary, Some(&shell), false, "dead-console")?;
+
+    let tty = format!("/dev/{}", arch.console);
+    let first = staging.join("bin/on-the-terminal");
+    fs::write(
+        &first,
+        format!(
+            "#!/bin/sh\n/bin/sh -c 'busybox mount -t devtmpfs dev /dev'\n\
+             exec /init <{tty} >{tty} 2>&1\n"
+        ),
+    )
+    .map_err(|e| format!("write {}: {e}", first.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&first, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod {}: {e}", first.display()))?;
+    }
+
+    let units = staging.join("etc/oxinit/units");
+    fs::create_dir_all(&units).map_err(|e| format!("create {}: {e}", units.display()))?;
+    let files = [
+        (
+            "default.toml",
+            "[unit]\nwants = [\"session\", \"end\"]\n\n[target]\n",
+        ),
+        // The session's leader, with the terminal as its controlling one,
+        // and gone at once.
+        (
+            "session.toml",
+            "[service]\ntype = \"oneshot\"\nexec = \"/bin/true\"\ntty = true\n",
+        ),
+        (
+            "end.toml",
+            "[unit]\nafter = [\"session\"]\n\n\
+             [service]\nexec = '/bin/sh -c \"/bin/sleep 2; /bin/kill -TERM 1\"'\n",
+        ),
+    ];
+    for (name, text) in files {
+        fs::write(units.join(name), text).map_err(|e| format!("write {name}: {e}"))?;
+    }
+
+    let image = root().join(format!("target/oxinit-dead-console-{}.cpio.gz", arch.name));
+    let script = format!(
+        "cd {} && find . | cpio --quiet -o -H newc | gzip -9 > {}",
+        shell_quote(&staging),
+        shell_quote(&image),
+    );
+    run(Command::new("sh").arg("-c").arg(script))?;
+
+    let log = root().join(format!("target/test-dead-console-{}.log", arch.name));
+    let _ = fs::remove_file(&log);
+    let mut child = Command::new(arch.qemu)
+        .args(arch.machine)
+        .args([
+            "-kernel".as_ref(),
+            kernel.as_os_str(),
+            "-initrd".as_ref(),
+            image.as_os_str(),
+            "-display".as_ref(),
+            "none".as_ref(),
+            "-serial".as_ref(),
+            format!("file:{}", log.display()).as_ref(),
+            "-append".as_ref(),
+            format!("console={} rdinit=/bin/on-the-terminal", arch.console).as_ref(),
+            "-m".as_ref(),
+            "512".as_ref(),
+        ])
+        .spawn()
+        .map_err(|e| format!("run {}: {e}", arch.qemu))?;
+
+    let clean = wait_for(&mut child, arch.timeout)?;
+    let text = fs::read_to_string(&log).map_err(|e| format!("read {}: {e}", log.display()))?;
+    let failures = if clean {
+        Vec::new()
+    } else {
+        vec![format!(
+            "qemu had to be killed after {}s: the machine never powered off",
+            arch.timeout
+        )]
+    };
+    check(
+        &text,
+        &[
+            ("oxinit: started session", "the terminal worked at first"),
+            // The kernel's own line, which does not go through the terminal.
+            ("reboot: Power down", "the machine powered off without it"),
+        ],
+        // oxinit's own last line arriving would mean that nothing was hung up.
+        &["Kernel panic", "oxinit: power off"],
+        &[],
+        failures,
+    )
 }
 
 /// Wait for QEMU, killing it if it overruns. `true` if it exited on its own,

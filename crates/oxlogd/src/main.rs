@@ -24,6 +24,10 @@
 //! cheap on a large stable set, and there is neither here.
 
 #![forbid(unsafe_code)]
+// They panic when the write fails, and this program's console is the
+// machine's: a terminal that may have been hung up. It would take every
+// service's log with it.
+#![deny(clippy::print_stdout, clippy::print_stderr)]
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -42,6 +46,16 @@ use rustix::net::{
 use oxinit_log::{Move, Rotation, Splitter, Timestamp, MAX_MESSAGE};
 use oxinit_paths::Paths;
 
+/// One line to stdout, and nothing if it cannot be written.
+macro_rules! say {
+    ($($arg:tt)*) => {{ let _ = writeln!(std::io::stdout(), $($arg)*); }};
+}
+
+/// The same, to stderr.
+macro_rules! report {
+    ($($arg:tt)*) => {{ let _ = writeln!(std::io::stderr(), $($arg)*); }};
+}
+
 /// How much to take from a pipe at once.
 ///
 /// One page over the default pipe capacity would be pointless; this is a
@@ -52,7 +66,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("oxlogd: {message}");
+            report!("oxlogd: {message}");
             ExitCode::FAILURE
         }
     }
@@ -60,7 +74,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     if std::env::args().any(|arg| arg == "--version" || arg == "-V") {
-        println!("oxlogd {}", env!("CARGO_PKG_VERSION"));
+        say!("oxlogd {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
 
@@ -81,7 +95,7 @@ fn run() -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
 
     let socket = connect(&paths)?;
-    println!("oxlogd: connected, writing to {}", dir.display());
+    say!("oxlogd: connected, writing to {}", dir.display());
 
     // Only once the socket is up. A `type = "notify"` unit that said it was
     // ready before it could receive anything would let services ordered after
@@ -236,7 +250,7 @@ impl Shipper {
                 match self.accept(socket.as_fd())? {
                     Accepted::Source => {}
                     Accepted::Closed => {
-                        println!("oxlogd: oxinit closed the socket; draining and exiting");
+                        say!("oxlogd: oxinit closed the socket; draining and exiting");
                         self.drain_all();
                         return Ok(());
                     }
@@ -273,14 +287,14 @@ impl Shipper {
         }
 
         let Some(fd) = fd else {
-            eprintln!("oxlogd: a message arrived with no descriptor; ignoring");
+            report!("oxlogd: a message arrived with no descriptor; ignoring");
             return Ok(Accepted::Source);
         };
 
         let unit =
             String::from_utf8_lossy(payload.get(..received.bytes).unwrap_or_default()).into_owned();
 
-        println!("oxlogd: shipping {unit}");
+        say!("oxlogd: shipping {unit}");
         self.sources.push(Source {
             fd,
             unit,
@@ -335,7 +349,7 @@ fn drain(
         Ok(read) => read,
         Err(rustix::io::Errno::INTR | rustix::io::Errno::AGAIN) => return true,
         Err(e) => {
-            eprintln!("oxlogd: {}: read: {e}", source.unit);
+            report!("oxlogd: {}: read: {e}", source.unit);
             return false;
         }
     };
@@ -390,7 +404,7 @@ fn write(
 
     match sink.file.write_all(scratch) {
         Ok(()) => sink.size = sink.size.saturating_add(scratch.len() as u64),
-        Err(e) => eprintln!("oxlogd: {unit}: write: {e}"),
+        Err(e) => report!("oxlogd: {unit}: write: {e}"),
     }
 }
 
@@ -401,7 +415,7 @@ fn open<'a>(dir: &Path, sinks: &'a mut HashMap<String, Sink>, unit: &str) -> Opt
         let file = match OpenOptions::new().create(true).append(true).open(&path) {
             Ok(file) => file,
             Err(e) => {
-                eprintln!("oxlogd: open {}: {e}", path.display());
+                report!("oxlogd: open {}: {e}", path.display());
                 return None;
             }
         };

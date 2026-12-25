@@ -128,7 +128,7 @@ impl Logs {
         }
 
         self.shipper = Some(fd);
-        println!("oxinit: logs: shipper connected");
+        say!("oxinit: logs: shipper connected");
 
         // This is what makes an `oxlogd` restart invisible to the services it
         // was shipping. Their pipes were never closed; the new process is

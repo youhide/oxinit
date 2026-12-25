@@ -61,7 +61,7 @@ pub fn boot() -> ExitCode {
     // and finding the first one answering is success, not an error: the
     // services that session wants are already running.
     if answering(&paths.control()) {
-        println!("oxinit: the user manager for {name} is already running");
+        say!("oxinit: the user manager for {name} is already running");
         return ExitCode::SUCCESS;
     }
 
@@ -127,7 +127,7 @@ pub fn boot() -> ExitCode {
     };
 
     let environment = Environment::User(name);
-    println!(
+    say!(
         "oxinit: {environment}, units from {}",
         source
             .dirs
@@ -218,14 +218,14 @@ fn own_cgroups() -> cgroup::Cgroups {
         .map(|path| PathBuf::from(oxinit_cgroup::CGROUP_ROOT).join(path));
 
     let Some(own) = own else {
-        println!("oxinit: no cgroup v2 placement; running without cgroups");
+        say!("oxinit: no cgroup v2 placement; running without cgroups");
         return cgroup::Cgroups::unavailable();
     };
 
     match cgroup::Cgroups::open(&own.to_string_lossy()) {
         Ok(cgroups) => cgroups,
         Err(e) => {
-            println!(
+            say!(
                 "oxinit: {} is not delegated to this user ({e}); running without cgroups",
                 own.display()
             );

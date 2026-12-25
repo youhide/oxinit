@@ -159,7 +159,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: serial-${{ matrix.arch }}
-          path: target/test-boot-${{ matrix.arch }}.log
+          path: |
+            target/test-boot-${{ matrix.arch }}.log
+            target/test-dead-console-${{ matrix.arch }}.log
           if-no-files-found: ignore
 
   container:

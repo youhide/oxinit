@@ -347,11 +347,11 @@ impl Supervisor {
     /// is what notices when they all have.
     pub fn begin_shutdown(&mut self, action: Action) {
         if let Some(existing) = self.shutdown.as_ref() {
-            println!("oxinit: already shutting down to {}", existing.action);
+            say!("oxinit: already shutting down to {}", existing.action);
             return;
         }
 
-        println!("oxinit: shutting down to {action}");
+        say!("oxinit: shutting down to {action}");
         self.shutdown = Some(Shutdown::new(action));
 
         for name in self.stop_order() {
@@ -439,7 +439,7 @@ impl Supervisor {
                 .get(&other)
                 .is_some_and(|instance| !is_idle(instance.state))
             {
-                println!("oxinit: {name} conflicts with {other}; stopping it");
+                say!("oxinit: {name} conflicts with {other}; stopping it");
                 self.stop(&other, StopCause::Requested);
             }
         }
@@ -450,7 +450,7 @@ impl Supervisor {
 
         if matches!(instance.unit.kind, Kind::Target) {
             instance.entered_active();
-            println!("oxinit: reached target {name}");
+            say!("oxinit: reached target {name}");
             return;
         }
 
@@ -472,7 +472,7 @@ impl Supervisor {
         // of binding them this early.
         if matches!(instance.unit.kind, Kind::Socket(_)) {
             instance.entered_active();
-            println!(
+            say!(
                 "oxinit: listening for {name} on {}",
                 self.sockets.addresses(name).join(", ")
             );
@@ -562,7 +562,7 @@ impl Supervisor {
                 }
 
                 let ready = instance.state == State::Active;
-                println!("oxinit: started {name} as pid {pid}");
+                say!("oxinit: started {name} as pid {pid}");
 
                 // Only for a unit that is actually waiting on something. A
                 // `simple` service is Active by the line above, and arming a
@@ -617,7 +617,7 @@ impl Supervisor {
         if cgroup.populated().unwrap_or(false) {
             match cgroup.kill() {
                 Ok(()) => {
-                    println!("oxinit: {name}: killing what its last run left in its cgroup");
+                    say!("oxinit: {name}: killing what its last run left in its cgroup");
                     self.clearing.insert(name.to_owned());
                     return false;
                 }
@@ -639,7 +639,7 @@ impl Supervisor {
     /// nothing pending rather than re-arming into a loop nobody asked for.
     fn arm(&mut self, name: &str, service: &str, next: Option<Next>) {
         let Some(next) = next else {
-            println!("oxinit: {name} has fired; nothing further scheduled");
+            say!("oxinit: {name} has fired; nothing further scheduled");
             self.next_elapse.remove(name);
             return;
         };
@@ -661,11 +661,11 @@ impl Supervisor {
                 self.next_elapse.insert(name.to_owned(), next);
                 match next {
                     Next::After(delay) => {
-                        println!("oxinit: {name} will start {service} in {delay:?}");
+                        say!("oxinit: {name} will start {service} in {delay:?}");
                     }
                     Next::At(at) => {
                         let left = at.saturating_sub(unix_now());
-                        println!("oxinit: {name} will start {service} at {at} ({left}s away)");
+                        say!("oxinit: {name} will start {service} at {at} ({left}s away)");
                     }
                 }
             }
@@ -718,7 +718,7 @@ impl Supervisor {
             return;
         }
 
-        println!("oxinit: {name} elapsed; starting {service}");
+        say!("oxinit: {name} elapsed; starting {service}");
         self.start(&service);
     }
 
@@ -788,12 +788,13 @@ impl Supervisor {
                 // waits for and nothing ever starts.
                 Some(_) if going_down => {
                     instance.cancel_restart();
-                    println!("oxinit: {name} {exit}; not restarting, the machine is going down");
+                    say!("oxinit: {name} {exit}; not restarting, the machine is going down");
                 }
                 Some(delay) => {
-                    println!(
+                    say!(
                         "oxinit: {name} {exit}, restarting in {:?} (restart {})",
-                        delay, instance.restarts
+                        delay,
+                        instance.restarts
                     );
                     if let Err(e) = self.timers.schedule(delay, Alarm::Restart { unit: name }) {
                         report!("oxinit: {e}");
@@ -815,9 +816,9 @@ impl Supervisor {
                 }
                 None => {
                     if oneshot && exit == Exit::Clean {
-                        println!("oxinit: {name} completed");
+                        say!("oxinit: {name} completed");
                     } else {
-                        println!("oxinit: {name} {exit} ({})", instance.state);
+                        say!("oxinit: {name} {exit} ({})", instance.state);
                     }
                 }
             }
@@ -852,7 +853,7 @@ impl Supervisor {
         match (exit, populated) {
             (Exit::Clean, true) => {
                 instance.forked_away();
-                println!("oxinit: {name} forked and is ready");
+                say!("oxinit: {name} forked and is ready");
                 self.report_usage(name);
             }
             (Exit::Clean, false) => {
@@ -902,7 +903,7 @@ impl Supervisor {
             // For anything else SIGCHLD owns the lifecycle, and acting here
             // as well would apply the restart policy twice.
             State::Active if !tracked => {
-                println!("oxinit: {name}: nothing left in its cgroup");
+                say!("oxinit: {name}: nothing left in its cgroup");
                 self.unit_vanished(&name);
             }
 
@@ -922,9 +923,10 @@ impl Supervisor {
 
         match instance.on_exit(Exit::Abnormal) {
             Some(delay) => {
-                println!(
+                say!(
                     "oxinit: {name} restarting in {:?} (restart {})",
-                    delay, instance.restarts
+                    delay,
+                    instance.restarts
                 );
                 let alarm = Alarm::Restart {
                     unit: name.to_owned(),
@@ -933,7 +935,7 @@ impl Supervisor {
                     report!("oxinit: {e}");
                 }
             }
-            None => println!("oxinit: {name} is {}", instance.state),
+            None => say!("oxinit: {name} is {}", instance.state),
         }
     }
 
@@ -957,12 +959,13 @@ impl Supervisor {
             // takes the policy on the way out.
             Some(_) if going_down => {
                 instance.cancel_restart();
-                println!("oxinit: {name} stopped; not restarting, the machine is going down");
+                say!("oxinit: {name} stopped; not restarting, the machine is going down");
             }
             Some(delay) => {
-                println!(
+                say!(
                     "oxinit: {name} stopped, restarting in {:?} (restart {})",
-                    delay, instance.restarts
+                    delay,
+                    instance.restarts
                 );
                 let alarm = Alarm::Restart {
                     unit: name.to_owned(),
@@ -971,7 +974,7 @@ impl Supervisor {
                     report!("oxinit: {e}");
                 }
             }
-            None => println!("oxinit: {name} is {}", instance.state),
+            None => say!("oxinit: {name} is {}", instance.state),
         }
 
         // An `oxctl restart` is a stop followed by a start, and this is where
@@ -979,7 +982,7 @@ impl Supervisor {
         // instead of it: the two cannot both apply, because a requested stop
         // is what stops the policy applying at all.
         if self.pending_restart.remove(name) {
-            println!("oxinit: {name} stopped; starting it again");
+            say!("oxinit: {name} stopped; starting it again");
             self.start(name);
         }
     }
@@ -1017,7 +1020,7 @@ impl Supervisor {
         if instance.unit.service().is_none() {
             instance.entered_deactivating(cause);
             instance.deactivated();
-            println!("oxinit: {name} is {}", instance.state);
+            say!("oxinit: {name} is {}", instance.state);
             return;
         }
 
@@ -1076,7 +1079,7 @@ impl Supervisor {
             None => child.map_or(0, |pid| usize::from(terminate(pid))),
         };
 
-        println!("oxinit: stopping {name}: SIGTERM to {signalled} process(es)");
+        say!("oxinit: stopping {name}: SIGTERM to {signalled} process(es)");
 
         let alarm = Alarm::StopTimeout {
             unit: name.to_owned(),
@@ -1168,7 +1171,7 @@ impl Supervisor {
             };
 
             if let Some(status) = message.status {
-                println!("oxinit: {name} status: {status}");
+                say!("oxinit: {name} status: {status}");
                 instance.status = Some(status);
             }
 
@@ -1180,7 +1183,7 @@ impl Supervisor {
                 instance.entered_active();
                 let watchdog = instance.unit.service().and_then(|s| s.watchdog_sec);
 
-                println!("oxinit: {name} is ready");
+                say!("oxinit: {name} is ready");
                 self.report_usage(&name);
 
                 if let Some(interval) = watchdog {
@@ -1212,7 +1215,7 @@ impl Supervisor {
             return;
         }
 
-        println!("oxinit: connection on {address}; starting {service}");
+        say!("oxinit: connection on {address}; starting {service}");
         self.start(&service);
     }
 
@@ -1455,7 +1458,7 @@ impl Supervisor {
     /// The whole state of the machine on the console, which until the control
     /// socket exists is the only way to ask.
     pub fn report(&self) {
-        println!("oxinit: {} units", self.instances.len());
+        say!("oxinit: {} units", self.instances.len());
 
         for (name, instance) in &self.instances {
             let kind = match instance.unit.kind {
@@ -1465,17 +1468,17 @@ impl Supervisor {
                 Kind::Timer(_) => "timer",
             };
 
-            print!("  {name} ({kind}): {}", instance.state);
+            let mut line = format!("  {name} ({kind}): {}", instance.state);
             if let Some(pid) = instance.pid() {
-                print!(", pid {pid}");
+                line.push_str(&format!(", pid {pid}"));
             }
             if instance.restarts > 0 {
-                print!(", {} restart(s)", instance.restarts);
+                line.push_str(&format!(", {} restart(s)", instance.restarts));
             }
             if let Some(status) = instance.status.as_deref() {
-                print!(", {status}");
+                line.push_str(&format!(", {status}"));
             }
-            println!();
+            say!("{line}");
         }
     }
 
@@ -1485,7 +1488,7 @@ impl Supervisor {
     /// these files.
     fn report_usage(&self, name: &str) {
         if let Some(cgroup) = self.cgroups.get(name) {
-            println!("oxinit: {name}: {}", cgroup.stats());
+            say!("oxinit: {name}: {}", cgroup.stats());
         }
     }
 

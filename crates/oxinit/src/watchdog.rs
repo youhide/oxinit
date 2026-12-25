@@ -57,7 +57,7 @@ impl Watchdog {
         // host's /dev/watchdog, and feeding — or failing to feed — the host's
         // reset line is not a container's call.
         if environment.is_container() {
-            println!(
+            say!(
                 "oxinit: watchdog: {} is configured, but this is {environment}; \
                  leaving the host's hardware alone",
                 config.device
@@ -66,16 +66,17 @@ impl Watchdog {
         }
 
         match config.boot.as_ref() {
-            Some(boot) => println!(
+            Some(boot) => say!(
                 "oxinit: watchdog: {}, {} s timeout; the boot has {} s to reach {}",
                 config.device,
                 config.timeout,
                 boot.within.as_secs(),
                 boot.unit
             ),
-            None => println!(
+            None => say!(
                 "oxinit: watchdog: {}, {} s timeout",
-                config.device, config.timeout
+                config.device,
+                config.timeout
             ),
         }
 
@@ -125,7 +126,7 @@ impl Watchdog {
 
         match tick.event {
             Some(Event::BootConfirmed) => {
-                println!("oxinit: watchdog: the boot is confirmed");
+                say!("oxinit: watchdog: the boot is confirmed");
             }
             Some(Event::BootOverdue) => {
                 let config = self.policy.config();
@@ -161,7 +162,7 @@ impl Watchdog {
                 // close stops on any close; one built `nowayout` does not stop
                 // at all, and says so in the kernel log.
                 match rustix::io::write(&device, b"V") {
-                    Ok(_) => println!("oxinit: watchdog: stopped"),
+                    Ok(_) => say!("oxinit: watchdog: stopped"),
                     Err(e) => report!("oxinit: watchdog: stop: {e}"),
                 }
                 drop(device);
@@ -169,7 +170,7 @@ impl Watchdog {
             Release::KeepRunning => {
                 if self.device.is_some() {
                     self.pet();
-                    println!("oxinit: watchdog: left running through the reboot");
+                    say!("oxinit: watchdog: left running through the reboot");
                 }
             }
         }
@@ -211,10 +212,10 @@ impl Watchdog {
         let applied = applied.and_then(|secs| u32::try_from(secs).ok());
 
         match applied {
-            Some(secs) => println!("oxinit: watchdog: feeding {path}, {secs} s timeout"),
-            None => println!(
-                "oxinit: watchdog: feeding {path} every second; it will not say its timeout"
-            ),
+            Some(secs) => say!("oxinit: watchdog: feeding {path}, {secs} s timeout"),
+            None => {
+                say!("oxinit: watchdog: feeding {path} every second; it will not say its timeout")
+            }
         }
 
         self.policy.opened(now, applied);

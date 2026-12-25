@@ -12,6 +12,9 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
+    // They panic when the write fails: `say!` and `report!` do not.
+    clippy::print_stdout,
+    clippy::print_stderr,
     // ARCHITECTURE.md says a reviewer should be able to audit every `unsafe`
     // in the project by reading one file. This is what makes that a property
     // of the build rather than of everyone's discipline: the crate denies
@@ -36,14 +39,33 @@ compile_error!(
 /// for each piece of the format string. On the console, where every
 /// service writes too, another process's output then lands between the
 /// pieces — CI caught a shell's cursor query inside `requires \`broken\``.
-/// Formatted first, the line goes out whole. stdout needs nothing: it is
-/// line-buffered, so `println!` already writes a line at a time.
+/// Formatted first, the line goes out whole.
+///
+/// `eprintln!` also panics when the write fails. See [`say`].
 macro_rules! report {
     ($($arg:tt)*) => {{
         use std::io::Write as _;
         let mut line = format!($($arg)*);
         line.push('\n');
         let _ = std::io::stderr().write_all(line.as_bytes());
+    }};
+}
+
+/// One line to stdout, and nothing if it cannot be written.
+///
+/// `println!` panics when the write fails, and in PID 1 a panic is the
+/// kernel's. The console is not PID 1's to count on: where it is a virtual
+/// terminal, the end of the session on that terminal hangs it up, and every
+/// write after that is EIO. A machine whose console was its screen panicked
+/// when it was told to power off, and rebooted without a sync.
+///
+/// Not through `std::io::stdout()`, which would keep what it could not write
+/// and try it again before every later line.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        let mut line = format!($($arg)*);
+        line.push('\n');
+        let _ = rustix::io::write(rustix::stdio::stdout(), line.as_bytes());
     }};
 }
 
@@ -118,7 +140,7 @@ fn main() -> ExitCode {
     // word it does not recognise, and a stray `--version` there would return
     // from `main` — which panics the kernel.
     if !init && std::env::args().any(|arg| arg == "--version" || arg == "-V") {
-        println!("oxinit {}", env!("CARGO_PKG_VERSION"));
+        say!("oxinit {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
 
@@ -158,7 +180,7 @@ fn boot() -> ! {
     // on at the end of a shutdown.
     let environment = container::Environment::detect();
     if environment.is_container() {
-        println!("oxinit: pid 1 of {environment}; a shutdown will exit rather than reboot");
+        say!("oxinit: pid 1 of {environment}; a shutdown will exit rather than reboot");
     }
 
     // Reported after the console rather than as it happens, so that on a
@@ -350,7 +372,7 @@ fn wire(
 /// done and offered nothing to do about it.
 fn report_mounts(mounted: &mounts::Mounts) {
     if !mounted.inherited.is_empty() {
-        println!(
+        say!(
             "oxinit: already mounted, left alone: {}",
             mounted.inherited.join(", ")
         );

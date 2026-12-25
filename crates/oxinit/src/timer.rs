@@ -149,7 +149,7 @@ impl Timers {
     pub fn wall_expired(&mut self, now: u64) -> Result<Vec<Alarm>> {
         let mut buf = [0u8; 8];
         if let Err(rustix::io::Errno::CANCELED) = rustix::io::read(&self.wall, buf.as_mut_slice()) {
-            println!("oxinit: the wall clock was set; calendar deadlines are unchanged");
+            say!("oxinit: the wall clock was set; calendar deadlines are unchanged");
             self.arm_wall()?;
             return Ok(Vec::new());
         }

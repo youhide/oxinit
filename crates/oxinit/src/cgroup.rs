@@ -45,12 +45,12 @@ impl Cgroups {
         // decides if delegation could work at all — so it is worth one line at
         // boot, from the kernel's answer rather than oxinit's intention.
         if let Ok(placement) = std::fs::read_to_string("/proc/self/cgroup") {
-            println!("oxinit: pid {init} is in {}", placement.trim());
+            say!("oxinit: pid {init} is in {}", placement.trim());
         }
 
         // Not one a unit can ask for, so nothing later would report it.
         if !hierarchy.refused().is_empty() {
-            println!(
+            say!(
                 "oxinit: the kernel would not delegate: {}",
                 hierarchy.refused().join(" ")
             );
