@@ -591,11 +591,12 @@ fn dead_console(arch: Arch, args: &[String], kernel: &Path) -> Result<(), String
             "default.toml",
             "[unit]\nwants = [\"session\", \"end\"]\n\n[target]\n",
         ),
-        // The session's leader, with the terminal as its controlling one,
-        // and gone at once.
+        // The session's leader, with the terminal as its controlling one.
+        // It stays a second: gone at once, it could take the terminal away
+        // before the line that says it was started.
         (
             "session.toml",
-            "[service]\ntype = \"oneshot\"\nexec = \"/bin/true\"\ntty = true\n",
+            "[service]\ntype = \"oneshot\"\nexec = \"/bin/sleep 1\"\ntty = true\n",
         ),
         (
             "end.toml",
